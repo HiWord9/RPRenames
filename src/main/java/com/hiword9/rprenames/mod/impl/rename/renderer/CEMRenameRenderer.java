@@ -85,7 +85,7 @@ public class CEMRenameRenderer extends SimpleRenameRenderer<CEMRename> implement
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         Graphics.extractEntityInBox(
                 graphics,
                 new ScreenRectangle(
@@ -101,23 +101,19 @@ public class CEMRenameRenderer extends SimpleRenameRenderer<CEMRename> implement
     }
 
     @Override
-    public void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        super.extractTooltip(graphics, mouseX, mouseY);
+    public void extractTooltip(GuiGraphicsExtractor graphics) {
+        super.extractTooltip(graphics);
         if (!config().enablePreview) return;
-        extractPreview(
-                graphics,
-                mouseX, mouseY,
-                tooltipComponents
-        );
+        extractPreview(graphics, tooltipComponents);
     }
 
     @Override
-    public void extractPreview(GuiGraphicsExtractor graphics, int mouseX, int mouseY, List<ClientTooltipComponent> mainTooltip) {
+    public void extractPreview(GuiGraphicsExtractor graphics, List<ClientTooltipComponent> mainTooltip) {
         Graphics.extractTooltipWithFixedBorders(
                 graphics,
                 font(),
                 entityPreviewTooltipComponent,
-                mouseX, mouseY,
+                graphics.mouseX(), graphics.mouseY(),
                 new PreviewTooltipPositioner(config().previewPos, mainTooltip),
                 favoriteSupplier.get()
         );

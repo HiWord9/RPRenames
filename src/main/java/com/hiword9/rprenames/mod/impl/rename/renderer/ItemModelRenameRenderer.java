@@ -88,7 +88,7 @@ public class ItemModelRenameRenderer extends RichRenameRenderer<ItemModelRename>
     }
 
     @Override
-    public void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    public void extractTooltip(GuiGraphicsExtractor graphics) {
         var tooltipAddition = new ArrayList<ClientTooltipComponent>();
 
         if (hasMultipleNames() && !config().disableTooltipHints) {
@@ -113,15 +113,15 @@ public class ItemModelRenameRenderer extends RichRenameRenderer<ItemModelRename>
 
         tooltipComponents.addAll(tooltipAddition);
 
-        super.extractTooltip(graphics, mouseX, mouseY);
+        super.extractTooltip(graphics);
 
         tooltipComponents.removeAll(tooltipAddition);
     }
 
     @Override
-    public void extractPreview(GuiGraphicsExtractor graphics, int mouseX, int mouseY, List<ClientTooltipComponent> mainTooltip) {
+    public void extractPreview(GuiGraphicsExtractor graphics, List<ClientTooltipComponent> mainTooltip) {
         if (!config().enablePreview) return;
-        super.extractPreview(graphics, mouseX, mouseY, mainTooltip);
+        super.extractPreview(graphics, mainTooltip);
     }
 
     @Override

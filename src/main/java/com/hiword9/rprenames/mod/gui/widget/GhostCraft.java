@@ -31,13 +31,13 @@ public class GhostCraft implements Renderable, GuiEventListener, Offsetable {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         if (!doRender) return;
-        extractSlots(graphics, mouseX, mouseY, delta);
+        extractSlots(graphics);
     }
 
-    private void extractSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-        for (GhostSlot slot : slots) slot.extractRenderState(graphics, mouseX, mouseY, delta);
+    private void extractSlots(GuiGraphicsExtractor graphics) {
+        for (GhostSlot slot : slots) slot.extractRenderState(graphics);
     }
 
     @Override
@@ -116,11 +116,11 @@ public class GhostCraft implements Renderable, GuiEventListener, Offsetable {
         }
 
         @Override
-        public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
             if (content != null && !content.isEmpty()) {
                 Graphics.extractItemStack(graphics, content, getX() + 1, getY() + 1);
-                if (isMouseOver(mouseX, mouseY)) {
-                    graphics.setComponentTooltipForNextFrame(font(), Screen.getTooltipFromItem(client(), content), mouseX, mouseY);
+                if (isMouseOver(graphics.mouseX(), graphics.mouseY())) {
+                    graphics.setComponentTooltipForNextFrame(font(), Screen.getTooltipFromItem(client(), content), graphics.mouseX(), graphics.mouseY());
                 }
             }
             int color;

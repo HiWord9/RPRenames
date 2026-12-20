@@ -12,8 +12,8 @@ import com.hiword9.rprenames.mod.impl.renames_manager.updatable.UpdatableRenames
 import com.hiword9.rprenames.mod.item_group.RPRenamesItemGroup;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandBuildContext;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.permissions.PermissionSetSupplier;
 import net.minecraft.world.item.CreativeModeTab;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -75,8 +75,8 @@ public class RPRenames {
     }
 
     @SuppressWarnings("unchecked")
-    public static <T extends SharedSuggestionProvider> void registerCommand(CommandDispatcher<T> dispatcher, CommandBuildContext registryAccess) {
-        RPRenamesCommand.register((CommandDispatcher<SharedSuggestionProvider>) dispatcher, registryAccess);
+    public static <T extends PermissionSetSupplier> void registerCommand(CommandDispatcher<T> dispatcher, CommandBuildContext registryAccess) {
+        RPRenamesCommand.register((CommandDispatcher<PermissionSetSupplier>) dispatcher, registryAccess);
     }
 
     public static void registerItemGroup(BiConsumer<Identifier, CreativeModeTab> registry) {

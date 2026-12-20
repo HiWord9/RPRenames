@@ -39,7 +39,7 @@ public class SimpleRenameRenderer<T extends Rename> implements RenameRenderer {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         Graphics.extractItemStack(
                 graphics,
                 stack,
@@ -49,12 +49,12 @@ public class SimpleRenameRenderer<T extends Rename> implements RenameRenderer {
     }
 
     @Override
-    public void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    public void extractTooltip(GuiGraphicsExtractor graphics) {
         Graphics.extractTooltip(
                 graphics,
                 font(),
                 tooltipComponents,
-                mouseX, mouseY,
+                graphics.mouseX(), graphics.mouseY(),
                 DefaultTooltipPositioner.INSTANCE
         );
     }

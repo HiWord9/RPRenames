@@ -29,7 +29,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -130,27 +129,18 @@ public abstract class AnvilScreenMixin extends ItemCombinerScreen<AnvilMenu> imp
         if (rprWidget.isOpen()) updateMenuShift();
     }
 
-    @Inject(at = @At(value = "HEAD"), method = "keyPressed")
-    public void onKeyPressedHead(KeyEvent input, CallbackInfoReturnable<Boolean> cir) {
-        if (shouldNotModify()) return;
-        afterPutInAnvilFirst = false;
-        afterPutInAnvilSecond = false;
-    }
+    @Override
+    public boolean keyPressed(KeyEvent input) {
+        if (!shouldNotModify()) {
+            afterPutInAnvilFirst = false;
+            afterPutInAnvilSecond = false;
 
-    @WrapOperation(at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/EditBox;canConsumeInput()Z"), method = "keyPressed")
-    private boolean onKeyPressedNameFieldIsActive(EditBox instance, Operation<Boolean> original, KeyEvent input) {
-        if (shouldNotModify()) return original.call(instance);
-
-        var widgetAccepted = false;
-        for (var w : widgets) if (w instanceof GuiEventListener element) {
-            if (element.keyPressed(input)) {
-                widgetAccepted = true;
-                break;
+            for (var w : widgets) if (w instanceof GuiEventListener element) {
+                if (element.keyPressed(input))
+                    return true;
             }
         }
-        return widgetAccepted
-                || rprWidget.searchField.canConsumeInput()
-                || original.call(instance);
+        return super.keyPressed(input);
     }
 
     @Override
@@ -280,6 +270,7 @@ public abstract class AnvilScreenMixin extends ItemCombinerScreen<AnvilMenu> imp
         var screen = (AnvilScreen) (Object) this;
         screen.leftPos += x;
         screen.topPos += y;
+        updateSlotWidgets();
 
         OffsetableWidget.offset(name, x, y);
         offsetWidgets(x, y);
@@ -292,14 +283,14 @@ public abstract class AnvilScreenMixin extends ItemCombinerScreen<AnvilMenu> imp
     }
 
     @Override
-    public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-        super.extractContents(graphics, mouseX, mouseY, a);
+    public void extractContents(GuiGraphicsExtractor graphics) {
+        super.extractContents(graphics);
 
         if (shouldNotModify()) return;
         if (minecraft == null) return;
 
         for (var drawable : widgets) {
-            drawable.extractRenderState(graphics, mouseX, mouseY, a);
+            drawable.extractRenderState(graphics);
         }
     }
 

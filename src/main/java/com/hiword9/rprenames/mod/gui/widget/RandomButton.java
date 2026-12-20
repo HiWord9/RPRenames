@@ -36,7 +36,7 @@ public class RandomButton extends AbstractWidget implements OffsetableWidget {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
         if (!active) return;
         int u = 0;
         int v = V_OFFSET * side;
@@ -48,7 +48,7 @@ public class RandomButton extends AbstractWidget implements OffsetableWidget {
                 TEXTURE_WIDTH, TEXTURE_HEIGHT
         );
         if (!isHovered) return;
-        graphics.setTooltipForNextFrame(font(), Component.translatable(TOOLTIP_KEY), mouseX, mouseY);
+        graphics.setTooltipForNextFrame(font(), Component.translatable(TOOLTIP_KEY), graphics.mouseX(), graphics.mouseY());
     }
 
     @Override

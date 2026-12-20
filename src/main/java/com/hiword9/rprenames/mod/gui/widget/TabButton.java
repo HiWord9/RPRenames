@@ -39,7 +39,7 @@ public class TabButton extends AbstractWidget implements OffsetableWidget {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
         int u = rprWidget.getCurrentTab() == tab ? SELECTED_OFFSET_U : 0;
         int v = index * TYPE_OFFSET_V;
         Graphics.extractGuiTexture(
@@ -50,10 +50,10 @@ public class TabButton extends AbstractWidget implements OffsetableWidget {
                 TEXTURE_WIDTH, TEXTURE_HEIGHT
         );
 
-        if (isMouseOver(mouseX, mouseY)) {
+        if (isMouseOver(graphics.mouseX(), graphics.mouseY())) {
             graphics.setTooltipForNextFrame(
                     Component.translatable(TRANSLATION_PREFIX + tab.toString()),
-                    mouseX, mouseY
+                    graphics.mouseX(), graphics.mouseY()
             );
         }
     }

@@ -68,7 +68,7 @@ public class RenameButton extends AbstractWidget implements OffsetableWidget {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
         int u = favorite ? FAVORITE_OFFSET_U : 0;
         int v = isHovered || (selected && config().highlightSelected) ? FOCUSED_OFFSET_V : 0;
         Graphics.extractGuiTexture(
@@ -80,18 +80,18 @@ public class RenameButton extends AbstractWidget implements OffsetableWidget {
         );
     }
 
-    public void extractForeground(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    public void extractForeground(GuiGraphicsExtractor graphics) {
         if (renameRendererFailed) return;
 
         try {
-            renameRenderer.extractRenderState(graphics, mouseX, mouseY);
+            renameRenderer.extractRenderState(graphics);
         } catch (Exception e) {
             RPRenames.LOGGER.error("Failed to render foreground for rename \"{}\" :", rename.getName().getString(), e);
             renameRendererFailed = true;
         }
     }
 
-    public void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    public void extractTooltip(GuiGraphicsExtractor graphics) {
         if (!rprWidget.getCurrentTab().forCraftItemOnly
                 && config().slotHighlightColorALPHA > 0
                 && config().highlightSlot
@@ -102,7 +102,7 @@ public class RenameButton extends AbstractWidget implements OffsetableWidget {
         if (renameRendererFailed) return;
 
         try {
-            renameRenderer.extractTooltip(graphics, mouseX, mouseY);
+            renameRenderer.extractTooltip(graphics);
         } catch (Exception e) {
             RPRenames.LOGGER.error("Failed to render tooltip for rename \"{}\" :", rename.getName().getString(), e);
             renameRendererFailed = true;

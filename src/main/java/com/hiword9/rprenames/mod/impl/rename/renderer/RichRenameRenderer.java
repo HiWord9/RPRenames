@@ -132,18 +132,18 @@ public class RichRenameRenderer<R extends Rename>
     }
 
     @Override
-    public void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        super.extractTooltip(graphics, mouseX, mouseY);
-        extractPreview(graphics, mouseX, mouseY, tooltipComponents);
+    public void extractTooltip(GuiGraphicsExtractor graphics) {
+        super.extractTooltip(graphics);
+        extractPreview(graphics, tooltipComponents);
     }
 
     @Override
-    public void extractPreview(GuiGraphicsExtractor graphics, int mouseX, int mouseY, List<ClientTooltipComponent> mainTooltip) {
+    public void extractPreview(GuiGraphicsExtractor graphics, List<ClientTooltipComponent> mainTooltip) {
         var positioner = new PreviewTooltipPositioner(getPreviewPositionerPos(), mainTooltip);
 
         if (shouldPreviewPlayer()) {
-            playerPreview(graphics, mouseX, mouseY, positioner);
-        } else itemPreview(graphics, mouseX, mouseY, positioner);
+            playerPreview(graphics, positioner);
+        } else itemPreview(graphics, positioner);
     }
 
     protected boolean shouldPreviewPlayer() {
@@ -154,23 +154,23 @@ public class RichRenameRenderer<R extends Rename>
         return PreviewPos.LEFT;
     }
 
-    protected void playerPreview(GuiGraphicsExtractor graphics, int mouseX, int mouseY, ClientTooltipPositioner positioner) {
+    protected void playerPreview(GuiGraphicsExtractor graphics, ClientTooltipPositioner positioner) {
         Graphics.extractTooltipWithFixedBorders(
                 graphics,
                 font(),
                 playerPreviewTooltipComponent,
-                mouseX, mouseY,
+                graphics.mouseX(), graphics.mouseY(),
                 positioner,
                 favoriteSupplier.get()
         );
     }
 
-    protected void itemPreview(GuiGraphicsExtractor graphics, int mouseX, int mouseY, ClientTooltipPositioner positioner) {
+    protected void itemPreview(GuiGraphicsExtractor graphics, ClientTooltipPositioner positioner) {
         Graphics.extractTooltipWithFixedBorders(
                 graphics,
                 font(),
                 itemPreviewTooltipComponent,
-                mouseX, mouseY,
+                graphics.mouseX(), graphics.mouseY(),
                 positioner,
                 favoriteSupplier.get()
         );

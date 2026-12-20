@@ -5,11 +5,11 @@ import com.hiword9.rprenames.mod.gui.RPRInteractableScreen;
 import com.hiword9.rprenames.mod.gui.widget.external.FavoriteButton;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.network.chat.Component;
@@ -67,7 +67,7 @@ public class Graphics {
             int textureWidth, int textureHeight
     ) {
         graphics.blit(
-                RenderPipelines.GUI_TEXTURED,
+                GuiPipeline.TEXTURED,
                 texture,
                 x, y, u, v,
                 width, height,
@@ -179,7 +179,7 @@ public class Graphics {
             boolean favorite
     ) {
         renderTooltipAsFavorite = favorite;
-        graphics.tooltip(font, components, x, y, positioner, null, true);
+        graphics.tooltip(font, components, x, y, positioner, null, 1);
         renderTooltipAsFavorite = false;
     }
 

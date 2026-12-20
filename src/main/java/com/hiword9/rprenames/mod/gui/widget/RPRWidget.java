@@ -184,9 +184,6 @@ public class RPRWidget implements Renderable, GuiEventListener, OffsetableWidget
                 : Tab.SEARCH
         );
 
-        nameField.setFocused(false);
-        nameField.setCanLoseFocus(true);
-
         screen.updateMenuShift();
     }
 
@@ -197,8 +194,7 @@ public class RPRWidget implements Renderable, GuiEventListener, OffsetableWidget
         searchField.setCanLoseFocus(false);
         searchField.setValue("");
 
-        nameField.setFocused(true);
-        nameField.setCanLoseFocus(false);
+        if (currentScreen() != null) currentScreen().setFocused(nameField);
 
         screen.updateMenuShift();
     }
@@ -344,7 +340,7 @@ public class RPRWidget implements Renderable, GuiEventListener, OffsetableWidget
 // Implementations
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         if (!open) {
             searchField.setFocused(false);
             return;
@@ -398,19 +394,19 @@ public class RPRWidget implements Renderable, GuiEventListener, OffsetableWidget
 
         RenameButton focusedButton = null;
         for (RenameButton renameButton : buttons) {
-            renameButton.extractRenderState(graphics, mouseX, mouseY, 0);
+            renameButton.extractRenderState(graphics);
             if (renameButton.isHovered()) focusedButton = renameButton;
         }
 
         for (RenameButton renameButton : buttons) {
-            renameButton.extractForeground(graphics, mouseX, mouseY);
+            renameButton.extractForeground(graphics);
         }
 
         for (Renderable widget : widgets) {
-            widget.extractRenderState(graphics, mouseX, mouseY, 0);
+            widget.extractRenderState(graphics);
         }
 
-        if (focusedButton != null) focusedButton.extractTooltip(graphics, mouseX, mouseY);
+        if (focusedButton != null) focusedButton.extractTooltip(graphics);
     }
 
     @Override

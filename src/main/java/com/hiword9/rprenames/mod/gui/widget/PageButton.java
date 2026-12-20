@@ -36,7 +36,7 @@ public class PageButton extends AbstractWidget implements OffsetableWidget {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
         int u = type == Type.DOWN ? 0 : UP_OFFSET_U;
         int v = !active ? DISABLED_OFFSET_V : isHovered ? FOCUSED_OFFSET_V : 0;
         Graphics.extractGuiTexture(
@@ -48,7 +48,7 @@ public class PageButton extends AbstractWidget implements OffsetableWidget {
         );
         if (!config().disablePageArrowsHints && hasShiftDown() && active && isHovered) {
             String key = "rprenames.gui.page" + (type == Type.DOWN ? "Down.toFirst" : "Up.toLast") + ".tooltip";
-            graphics.setTooltipForNextFrame(font(), Component.translatable(key).withStyle(ChatFormatting.GRAY), mouseX, mouseY);
+            graphics.setTooltipForNextFrame(font(), Component.translatable(key).withStyle(ChatFormatting.GRAY), graphics.mouseX(), graphics.mouseY());
         }
     }
 

@@ -7,15 +7,22 @@ import com.hiword9.rprenames.mod.util.VisibilityHelper;
 import com.hiword9.rprenames.util.Util;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.serialization.DynamicOps;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandBuildContext;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.ParseContext;
 import net.minecraft.commands.arguments.item.ItemArgument;
+import net.minecraft.commands.arguments.item.ItemInput;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.PatchedDataComponentMap;
@@ -28,22 +35,24 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.permissions.PermissionSetSupplier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
 
 import static com.hiword9.rprenames.util.Util.*;
 
 public class RPRenamesCommand {
-    public static void register(CommandDispatcher<SharedSuggestionProvider> dispatcher, CommandBuildContext commandRegistryAccess) {
+    public static void register(CommandDispatcher<PermissionSetSupplier> dispatcher, CommandBuildContext commandRegistryAccess) {
         dispatcher.register(literal(RPRenames.MOD_ID)
                 .then(literal("info")
                         .executes(context -> info(context.getSource())))
                 .then(literal("list")
                         .executes(context -> list(context.getSource()))
-                        .then(argument("item", ItemArgument.item(commandRegistryAccess))
+                        .then(argument("item", itemArgument())
                                 .executes(context -> list(context.getSource(), ItemArgument.getItem(context, "item").item().value()))))
                 .then(literal("solveRegex")
                         .then(argument("regex", StringArgumentType.greedyString())
@@ -52,7 +61,7 @@ public class RPRenamesCommand {
                         .executes(context -> disableHints(context.getSource()))));
     }
 
-    private static int disableHints(SharedSuggestionProvider source) {
+    private static int disableHints(PermissionSetSupplier source) {
         config().disableTooltipHints = !config().disableTooltipHints;
         config().write();
         if (config().disableTooltipHints) {
@@ -76,7 +85,7 @@ public class RPRenamesCommand {
         return Command.SINGLE_SUCCESS;
     }
 
-    public static int info(SharedSuggestionProvider source) {
+    public static int info(PermissionSetSupplier source) {
         ItemStack itemStack = player().getItemInHand(InteractionHand.MAIN_HAND);
         if (itemStack.isEmpty()) {
             sendFeedback(
@@ -110,17 +119,17 @@ public class RPRenamesCommand {
         return Command.SINGLE_SUCCESS;
     }
 
-    private static void print(List<Component> lines, SharedSuggestionProvider source) {
+    private static void print(List<Component> lines, PermissionSetSupplier source) {
         for (Component text : lines) {
             sendFeedback(text);
         }
     }
 
-    public static int list(SharedSuggestionProvider source) {
+    public static int list(PermissionSetSupplier source) {
         return list(source, player().getItemInHand(InteractionHand.MAIN_HAND).getItem());
     }
 
-    public static int list(SharedSuggestionProvider source, Item item) {
+    public static int list(PermissionSetSupplier source, Item item) {
         var renames = RPRenames.renamesProvider.getRenames(item).stream()
                 .filter(VisibilityHelper::shouldBeVisible).toList();
         if (!renames.isEmpty()) {
@@ -143,7 +152,7 @@ public class RPRenamesCommand {
         return Command.SINGLE_SUCCESS;
     }
 
-    private static int solveRegex(SharedSuggestionProvider source, String regex) {
+    private static int solveRegex(PermissionSetSupplier source, String regex) {
         String result = PropertiesHelper.solveRegex(PropertiesHelper.parseEscapes(regex));
         Pattern pattern = Pattern.compile(regex);
         if (pattern.matcher(result).matches()) {
@@ -175,7 +184,7 @@ public class RPRenamesCommand {
         return null;
     }
 
-    private static void printRenameList(List<Rename> renames, SharedSuggestionProvider source) {
+    private static void printRenameList(List<Rename> renames, PermissionSetSupplier source) {
         RPRenames.LOGGER.warn("Generating give commands with components, this may crash!");
         RPRenames.LOGGER.warn("If it is, please report the accident to https://github.com/HiWord9/RPRenames/issues");
         for (Rename r : renames) {
@@ -209,7 +218,7 @@ public class RPRenamesCommand {
     }
 
     @SuppressWarnings("unchecked") // I am not quiet sure that this will not crash, but let's try as beta
-    private static <T> String getComponentsCommandArgument(SharedSuggestionProvider source, ItemStack stack) {
+    private static <T> String getComponentsCommandArgument(PermissionSetSupplier source, ItemStack stack) {
         if (!(stack.getComponents() instanceof PatchedDataComponentMap)) return "";
 
         DataComponentPatch changes = ((PatchedDataComponentMap) stack.getComponents()).asPatch();
@@ -224,7 +233,7 @@ public class RPRenamesCommand {
 
             Identifier id = BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(componentType);
             T data = (T) component.value();
-            DynamicOps<Tag> nbtOps = source.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+            DynamicOps<Tag> nbtOps = player().registryAccess().createSerializationContext(NbtOps.INSTANCE);
             Optional<Tag> optionalDataResult = componentType.codecOrThrow().encodeStart(nbtOps, data).result();
 
             if (optionalDataResult.isEmpty()) continue;
@@ -251,11 +260,45 @@ public class RPRenamesCommand {
         sendFeedback(Component.empty().append(message).withStyle(ChatFormatting.RED));
     }
 
-    private static LiteralArgumentBuilder<SharedSuggestionProvider> literal(String name) {
+    private static LiteralArgumentBuilder<PermissionSetSupplier> literal(String name) {
         return LiteralArgumentBuilder.literal(name);
     }
 
-    private static <T> RequiredArgumentBuilder<SharedSuggestionProvider, T> argument(String name, ArgumentType<T> type) {
+    private static <T> RequiredArgumentBuilder<PermissionSetSupplier, T> argument(String name, ArgumentType<T> type) {
         return RequiredArgumentBuilder.argument(name, type);
+    }
+
+    // NeoForge client command source does not implement ParseContext / SuggestionContext
+    private static ArgumentType<ItemInput> itemArgument() {
+        var item = ItemArgument.item();
+        return new ArgumentType<>() {
+            @Override
+            public ItemInput parse(StringReader reader) throws CommandSyntaxException {
+                return item.parse(reader);
+            }
+
+            @Override
+            public <S> ItemInput parse(StringReader reader, S source) throws CommandSyntaxException {
+                if (source instanceof ParseContext) return item.parse(reader, source);
+                return item.parse(reader, clientParseContext());
+            }
+
+            @Override
+            @SuppressWarnings("unchecked")
+            public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
+                if (context.getSource() instanceof SuggestionContext) return item.listSuggestions(context, builder);
+                return item.listSuggestions(((CommandContext<Object>) context).copyFor(clientParseContext()), builder);
+            }
+
+            @Override
+            public Collection<String> getExamples() {
+                return item.getExamples();
+            }
+        };
+    }
+
+    private static SuggestionContext clientParseContext() {
+        assert client().getConnection() != null;
+        return client().getConnection().getSuggestionsProvider();
     }
 }
