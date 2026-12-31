@@ -21,12 +21,16 @@ import static com.hiword9.rprenames.util.Util.*;
 
 public class CEMParser implements Parser {
     private static final String CEM_PATH = "optifine/cem";
+    private static final String OPTIFINE_PATH = "optifine/";
+    private static final String RANDOM_PATH = "optifine/random/";
     private static final String RANDOM_ENTITY_PATH = "optifine/random/entity/";
     private static final String MOB_PATH = "optifine/mob/";
+    private static final String TEXTURES_PATH = "textures/";
+    private static final String TEXTURES_ENTITY_PATH = "textures/entity/";
 
     private static final String PROP_EXTENSION = ".properties";
 
-    private final ArrayList<String> checked = new ArrayList<>();
+    private final Set<String> checked = new HashSet<>();
 
     public RenamesManager<Rename> renamesManager;
 
@@ -59,10 +63,31 @@ public class CEMParser implements Parser {
                 }
         ).entrySet()) {
             try {
-                for (String jpmFileName : pullFieldListFromJsonInputStream(entry.getValue().open(), "model")) {
-                    if (jpmFileName == null || !jpmFileName.endsWith(".jpm")) continue;
-                    String path = entry.getKey().getPath();
-                    parseTextureSourceFile(resourceManager, jpmFileName, path.substring(path.lastIndexOf("/") + 1, path.lastIndexOf(".")), RANDOM_ENTITY_PATH);
+                Identifier jemId = entry.getKey();
+                String path = jemId.getPath();
+                String modelName = path.substring(path.lastIndexOf("/") + 1, path.lastIndexOf("."));
+                Object json = objFromInputStream(entry.getValue().open());
+                if (json == null) continue;
+
+                parseTexturesFromJson(resourceManager, jemId, json, modelName, RANDOM_ENTITY_PATH);
+
+                for (String jpmFileName : pullFieldListFromObj(json, "model")) {
+                    String trimmedJpm = jpmFileName.trim();
+                    if (!trimmedJpm.endsWith(".jpm")) continue;
+                    try {
+                        List<Identifier> jpmCandidates = resolveModelPartIds(jemId, trimmedJpm);
+                        if (jpmCandidates.isEmpty()) {
+                            RPRenames.LOGGER.warn("Invalid CEM model path '{}' in {}", trimmedJpm, jemId);
+                            continue;
+                        }
+                        for (Identifier jpmId : jpmCandidates) {
+                            if (parseTextureSourceFile(resourceManager, jpmId, modelName, RANDOM_ENTITY_PATH)) {
+                                break;
+                            }
+                        }
+                    } catch (Exception e) {
+                        RPRenames.LOGGER.error("Something went wrong while parsing CEM model '{}' from {}", trimmedJpm, jemId, e);
+                    }
                 }
             } catch (Exception e) {
                 RPRenames.LOGGER.error("Something went wrong while parsing CEM Renames", e);
@@ -83,14 +108,26 @@ public class CEMParser implements Parser {
         ).entrySet()) {
             try {
                 Properties p = new Properties();
-                p.load(entry.getValue().open());
+                try (InputStream stream = entry.getValue().open()) {
+                    p.load(stream);
+                }
                 var numbers = getModelNumsFromProp(p);
-                String path = entry.getKey().getPath();
-                String pathInCem = path.substring(CEM_PATH.length() + 1, path.lastIndexOf("."));
+                Identifier propId = entry.getKey();
+                String path = propId.getPath();
+                String pathWithoutExt = path.substring(0, path.lastIndexOf("."));
+                String modelName = pathWithoutExt.substring(pathWithoutExt.lastIndexOf("/") + 1);
                 for (String n : numbers) {
-                    if (n.equals("1")) n = "";
-                    String jem = pathInCem + n + ".jem";
-                    parseTextureSourceFile(resourceManager, jem, pathInCem.substring(pathInCem.lastIndexOf("/") + 1), MOB_PATH);
+                    String suffix = n.equals("1") ? "" : n;
+                    Identifier jemId = Identifier.tryBuild(propId.getNamespace(), pathWithoutExt + suffix + ".jem");
+                    if (jemId == null) {
+                        RPRenames.LOGGER.warn("Invalid CEM model number '{}' in {}", n, propId);
+                        continue;
+                    }
+                    try {
+                        parseTextureSourceFile(resourceManager, jemId, modelName, MOB_PATH);
+                    } catch (Exception e) {
+                        RPRenames.LOGGER.error("Something went wrong while parsing CEM model {}", jemId, e);
+                    }
                 }
             } catch (Exception e) {
                 RPRenames.LOGGER.error("Something went wrong while parsing CEM Renames", e);
@@ -134,35 +171,49 @@ public class CEMParser implements Parser {
         );
     }
 
-    private void parseTextureSourceFile(ResourceManager resourceManager, String fileWithTextureName, String fileName, String texturePath) throws IOException {
-        Optional<Resource> optionalResourceJpm = resourceManager.getResource(Identifier.fromNamespaceAndPath(Identifier.DEFAULT_NAMESPACE, CEM_PATH + "/" + fileWithTextureName));
-        if (optionalResourceJpm.isEmpty()) return;
+    private boolean parseTextureSourceFile(ResourceManager resourceManager, Identifier sourceId, String fileName, String preferredTexturePath) throws IOException {
+        Optional<Resource> optionalResourceSource = resourceManager.getResource(sourceId);
+        if (optionalResourceSource.isEmpty()) return false;
 
-        Resource resourceJpm = optionalResourceJpm.get();
-        var textures = pullFieldListFromJsonInputStream(resourceJpm.open(), "texture");
+        Object json = objFromInputStream(optionalResourceSource.get().open());
+        if (json == null) return true;
+
+        parseTexturesFromJson(resourceManager, sourceId, json, fileName, preferredTexturePath);
+        return true;
+    }
+
+    private void parseTexturesFromJson(ResourceManager resourceManager, Identifier sourceId, Object json, String fileName, String preferredTexturePath) throws IOException {
+        var textures = new LinkedHashSet<>(pullFieldListFromObj(json, "texture"));
         if (textures.isEmpty()) return;
-
-        String textureName = prepareTexturePath(textures.getFirst());
-
-        Identifier propId = Identifier.fromNamespaceAndPath(Identifier.DEFAULT_NAMESPACE, texturePath + textureName + PROP_EXTENSION);
-        Optional<Resource> optionalResourceProp = resourceManager.getResource(propId);
-        if (optionalResourceProp.isEmpty()) return;
-
-        Resource resourceProp = optionalResourceProp.get();
-
-        PackLocationInfo pack = resourceProp.source().location();
-        String path = ParserHelper.getFullPathFromIdentifier(pack.id(), propId);
-        checked.add(path);
 
         CEMModels.ModelData modelData = CEMModels.find(fileName);
         if (modelData == null) return;
 
-        propertiesToRenameMob(
-                ParserHelper.getPropFromResource(resourceProp),
-                pack,
-                path,
-                modelData.mob()
-        );
+        for (String rawTexture : textures) {
+            List<Identifier> propCandidates = resolveTexturePropertyIds(sourceId, rawTexture, preferredTexturePath);
+            if (propCandidates.isEmpty()) {
+                RPRenames.LOGGER.warn("Invalid CEM texture path '{}' in {}", rawTexture, sourceId);
+                continue;
+            }
+
+            for (Identifier propId : propCandidates) {
+                Optional<Resource> optionalResourceProp = resourceManager.getResource(propId);
+                if (optionalResourceProp.isEmpty()) continue;
+
+                Resource resourceProp = optionalResourceProp.get();
+                PackLocationInfo pack = resourceProp.source().location();
+                String path = ParserHelper.getFullPathFromIdentifier(pack.id(), propId);
+                checked.add(path);
+
+                propertiesToRenameMob(
+                        ParserHelper.getPropFromResource(resourceProp),
+                        pack,
+                        path,
+                        modelData.mob()
+                );
+                break;
+            }
+        }
     }
 
     private void propertiesToRenameMob(Properties p, PackLocationInfo pack, String path, EntityType<?> entityType) {
@@ -237,7 +288,12 @@ public class CEMParser implements Parser {
             for (String p : models.stringPropertyNames()) {
                 if (!p.startsWith("models.")) continue;
                 String num = models.getProperty(p);
-                if (!numbers.contains(num)) numbers.addAll(List.of(num.split(" ")));
+                if (num == null) continue;
+                for (String token : num.trim().split("\\s+")) {
+                    if (!token.isEmpty() && !numbers.contains(token)) {
+                        numbers.add(token);
+                    }
+                }
             }
         } catch (Exception e) {
             RPRenames.LOGGER.error("Something went wrong while parsing CEM Renames", e);
@@ -245,8 +301,7 @@ public class CEMParser implements Parser {
         return numbers;
     }
 
-    private static List<String> pullFieldListFromJsonInputStream(InputStream inputStream, String field) {
-        var obj = objFromInputStream(inputStream);
+    private static List<String> pullFieldListFromObj(Object obj, String field) {
         if (obj == null) return List.of();
 
         var resultList = new ArrayList<String>();
@@ -255,15 +310,16 @@ public class CEMParser implements Parser {
     }
 
     private static void pullFieldListFromObj(Object node, String field, List<String> resultList) {
-        if (node instanceof Map<?,?> map) {
-            var v = map.get(field);
-            if (v != null) {
-                resultList.add(v.toString());
-                return;
-            }
-
-            for (Object value : map.values()) {
-                pullFieldListFromObj(value, field, resultList);
+        if (node instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                Object value = entry.getValue();
+                if (field.equals(entry.getKey())) {
+                    if (value instanceof String s && !s.isBlank()) {
+                        resultList.add(s);
+                    }
+                } else {
+                    pullFieldListFromObj(value, field, resultList);
+                }
             }
         } else if (node instanceof List<?> list) {
             for (Object value : list) {
@@ -285,14 +341,136 @@ public class CEMParser implements Parser {
         return path.substring(path.lastIndexOf("/") + 1);
     }
 
-    private static String prepareTexturePath(String texturePath) {
-        if (texturePath.endsWith(".png")) {
-            texturePath = texturePath.substring(0, texturePath.length() - 4);
+    private static List<Identifier> resolveModelPartIds(Identifier sourceId, String rawModelPath) {
+        String modelPath = rawModelPath.trim();
+        if (modelPath.isEmpty()) return List.of();
+
+        if (modelPath.indexOf(Identifier.NAMESPACE_SEPARATOR) >= 0) {
+            Identifier parsed = Identifier.tryParse(modelPath);
+            return (parsed == null || parsed.getPath().isEmpty()) ? List.of() : List.of(parsed);
         }
-        if (texturePath.startsWith("textures/entity/")) {
-            texturePath = texturePath.substring(16);
+
+        if (modelPath.startsWith("~/")) {
+            String rel = modelPath.substring(2);
+            if (rel.isEmpty()) return List.of();
+            LinkedHashSet<Identifier> candidates = new LinkedHashSet<>();
+            addIfValid(candidates, Identifier.DEFAULT_NAMESPACE, OPTIFINE_PATH + rel);
+            addIfValid(candidates, sourceId.getNamespace(), OPTIFINE_PATH + rel);
+            return List.copyOf(candidates);
         }
-        return texturePath;
+
+        String sourceDir = getParentDirectory(sourceId.getPath());
+        if (modelPath.startsWith("./")) {
+            String rel = stripLeadingDotSlashes(modelPath);
+            if (rel.isEmpty()) return List.of();
+            Identifier parsed = Identifier.tryBuild(sourceId.getNamespace(), sourceDir + rel);
+            return parsed == null ? List.of() : List.of(parsed);
+        }
+
+        LinkedHashSet<Identifier> candidates = new LinkedHashSet<>();
+        if (!modelPath.contains("/")) {
+            addIfValid(candidates, sourceId.getNamespace(), sourceDir + modelPath);
+            addIfValid(candidates, Identifier.DEFAULT_NAMESPACE, CEM_PATH + "/" + modelPath);
+        } else {
+            addIfValid(candidates, sourceId.getNamespace(), modelPath);
+            addIfValid(candidates, sourceId.getNamespace(), sourceDir + modelPath);
+            addIfValid(candidates, Identifier.DEFAULT_NAMESPACE, CEM_PATH + "/" + modelPath);
+        }
+        return List.copyOf(candidates);
+    }
+
+    private static List<Identifier> resolveTexturePropertyIds(Identifier sourceId, String rawTexturePath, String preferredTexturePath) {
+        String texture = rawTexturePath.trim();
+        if (texture.endsWith(".png")) {
+            texture = texture.substring(0, texture.length() - 4);
+        }
+        if (texture.isEmpty()) return List.of();
+
+        String fallbackTexturePath = preferredTexturePath.equals(RANDOM_ENTITY_PATH) ? MOB_PATH : RANDOM_ENTITY_PATH;
+        LinkedHashSet<Identifier> candidates = new LinkedHashSet<>();
+
+        if (texture.indexOf(Identifier.NAMESPACE_SEPARATOR) >= 0) {
+            Identifier textureId = Identifier.tryParse(texture);
+            if (textureId == null || textureId.getPath().isEmpty()) return List.of();
+            addPropertyCandidatesForTexture(candidates, textureId.getNamespace(), textureId.getPath(), preferredTexturePath, fallbackTexturePath);
+            return List.copyOf(candidates);
+        }
+
+        if (texture.startsWith("~/")) {
+            String rel = texture.substring(2);
+            if (rel.isEmpty()) return List.of();
+            addIfValid(candidates, Identifier.DEFAULT_NAMESPACE, OPTIFINE_PATH + rel + PROP_EXTENSION);
+            addIfValid(candidates, sourceId.getNamespace(), OPTIFINE_PATH + rel + PROP_EXTENSION);
+            return List.copyOf(candidates);
+        }
+
+        String sourceDir = getParentDirectory(sourceId.getPath());
+        if (texture.startsWith("./")) {
+            String rel = stripLeadingDotSlashes(texture);
+            if (rel.isEmpty()) return List.of();
+            addIfValid(candidates, sourceId.getNamespace(), sourceDir + rel + PROP_EXTENSION);
+            addIfValid(candidates, sourceId.getNamespace(), preferredTexturePath + rel + PROP_EXTENSION);
+            addIfValid(candidates, sourceId.getNamespace(), fallbackTexturePath + rel + PROP_EXTENSION);
+            return List.copyOf(candidates);
+        }
+
+        if (!texture.contains("/")) {
+            addIfValid(candidates, sourceId.getNamespace(), preferredTexturePath + texture + PROP_EXTENSION);
+            addIfValid(candidates, sourceId.getNamespace(), fallbackTexturePath + texture + PROP_EXTENSION);
+            addIfValid(candidates, sourceId.getNamespace(), sourceDir + texture + PROP_EXTENSION);
+            return List.copyOf(candidates);
+        }
+
+        Identifier textureId = Identifier.tryBuild(Identifier.DEFAULT_NAMESPACE, texture);
+        if (textureId == null || textureId.getPath().isEmpty()) return List.of();
+        addPropertyCandidatesForTexture(candidates, textureId.getNamespace(), textureId.getPath(), preferredTexturePath, fallbackTexturePath);
+        return List.copyOf(candidates);
+    }
+
+    private static void addPropertyCandidatesForTexture(
+            Set<Identifier> candidates,
+            String namespace,
+            String texturePath,
+            String preferredTexturePath,
+            String fallbackTexturePath
+    ) {
+        if (texturePath.startsWith(TEXTURES_ENTITY_PATH)) {
+            String relative = texturePath.substring(TEXTURES_ENTITY_PATH.length());
+            if (relative.isEmpty()) return;
+            addIfValid(candidates, namespace, preferredTexturePath + relative + PROP_EXTENSION);
+            addIfValid(candidates, namespace, fallbackTexturePath + relative + PROP_EXTENSION);
+        } else if (texturePath.startsWith(TEXTURES_PATH)) {
+            String relative = texturePath.substring(TEXTURES_PATH.length());
+            if (relative.isEmpty()) return;
+            addIfValid(candidates, namespace, RANDOM_PATH + relative + PROP_EXTENSION);
+            addIfValid(candidates, namespace, MOB_PATH + relative + PROP_EXTENSION);
+        } else if (texturePath.startsWith(OPTIFINE_PATH)) {
+            addIfValid(candidates, namespace, texturePath + PROP_EXTENSION);
+        } else {
+            addIfValid(candidates, namespace, preferredTexturePath + texturePath + PROP_EXTENSION);
+            addIfValid(candidates, namespace, fallbackTexturePath + texturePath + PROP_EXTENSION);
+            addIfValid(candidates, namespace, texturePath + PROP_EXTENSION);
+        }
+    }
+
+    private static void addIfValid(Set<Identifier> target, String namespace, String path) {
+        Identifier id = Identifier.tryBuild(namespace, path);
+        if (id != null) {
+            target.add(id);
+        }
+    }
+
+    private static String getParentDirectory(String path) {
+        int lastSlash = path.lastIndexOf('/');
+        return lastSlash >= 0 ? path.substring(0, lastSlash + 1) : "";
+    }
+
+    private static String stripLeadingDotSlashes(String path) {
+        String result = path;
+        while (result.startsWith("./")) {
+            result = result.substring(2);
+        }
+        return result;
     }
 
     private static boolean shouldSkipCemRenames() {
