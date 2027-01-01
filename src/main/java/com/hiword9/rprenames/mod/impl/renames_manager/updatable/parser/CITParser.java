@@ -98,7 +98,12 @@ public class CITParser implements Parser {
         Identifier enchantment = null;
         if (enchantIdProp != null) {
             String firstEnchantId = PropertiesHelper.getFirstValueInList(enchantIdProp);
-            enchantment = Identifier.parse(firstEnchantId);
+            if (!firstEnchantId.isEmpty()) {
+                enchantment = Identifier.tryParse(firstEnchantId);
+                if (enchantment == null) {
+                    RPRenames.LOGGER.warn("Could not get valid enchantment ID '{}' for {}", firstEnchantId, path);
+                }
+            }
         }
 
         String enchantLvlProp = p.getProperty("enchantmentLevels");
@@ -159,7 +164,10 @@ public class CITParser implements Parser {
     private static List<Item> itemsFromMatchList(List<String> matchItemsList) {
         ArrayList<Item> items = new ArrayList<>();
         for (String matchItem : matchItemsList) {
-            Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(matchItem));
+            if (matchItem.isEmpty()) continue;
+            Identifier itemId = Identifier.tryParse(matchItem);
+            if (itemId == null) continue;
+            Item item = BuiltInRegistries.ITEM.getValue(itemId);
             if (item == Items.AIR) continue;
             items.add(item);
         }
